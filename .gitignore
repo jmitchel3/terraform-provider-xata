@@ -1,0 +1,10 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform.lock.hcl
+bin/
+dist/
+terraform-provider-xata
+coverage.out
+.DS_Store
