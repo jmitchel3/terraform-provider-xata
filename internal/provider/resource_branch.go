@@ -229,7 +229,7 @@ func (r *branchResource) Update(ctx context.Context, req resource.UpdateRequest,
 	}
 
 	if nonImageChanged {
-		input, diags := branchUpdateFromModel(ctx, plan)
+		input, diags := branchUpdateFromModels(ctx, plan, state)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -401,34 +401,44 @@ func clusterConfigurationFromModel(ctx context.Context, model branchResourceMode
 	return configuration, diags
 }
 
-func branchUpdateFromModel(ctx context.Context, model branchResourceModel) (client.BranchUpdateDetails, diag.Diagnostics) {
+func branchUpdateFromModels(ctx context.Context, plan, state branchResourceModel) (client.BranchUpdateDetails, diag.Diagnostics) {
 	var diags diag.Diagnostics
-	name := model.Name.ValueString()
-	description := model.Description.ValueString()
-	replicas := model.Replicas.ValueInt64()
-	instanceType := model.InstanceType.ValueString()
-	input := client.BranchUpdateDetails{
-		Name:         &name,
-		Description:  &description,
-		Replicas:     &replicas,
-		InstanceType: &instanceType,
+	input := client.BranchUpdateDetails{}
+	if !plan.Name.Equal(state.Name) {
+		name := plan.Name.ValueString()
+		input.Name = &name
 	}
-	if !model.Storage.IsNull() && !model.Storage.IsUnknown() {
-		storage := model.Storage.ValueInt64()
+	if !plan.Description.Equal(state.Description) {
+		description := plan.Description.ValueString()
+		input.Description = &description
+	}
+	if !plan.Replicas.Equal(state.Replicas) {
+		replicas := plan.Replicas.ValueInt64()
+		input.Replicas = &replicas
+	}
+	if !plan.InstanceType.Equal(state.InstanceType) {
+		instanceType := plan.InstanceType.ValueString()
+		input.InstanceType = &instanceType
+	}
+	if !plan.Storage.Equal(state.Storage) && !plan.Storage.IsNull() && !plan.Storage.IsUnknown() {
+		storage := plan.Storage.ValueInt64()
 		input.Storage = &storage
 	}
-	if scaleToZeroIsKnown(model) {
-		scaleToZero := scaleToZeroFromModel(model)
+	if !plan.ScaleToZeroEnabled.Equal(state.ScaleToZeroEnabled) ||
+		!plan.ScaleToZeroInactivityMinutes.Equal(state.ScaleToZeroInactivityMinutes) {
+		scaleToZero := scaleToZeroFromModel(plan)
 		input.ScaleToZero = &scaleToZero
 	}
-	if !model.PostgresConfigurationParameters.IsNull() && !model.PostgresConfigurationParameters.IsUnknown() {
+	if !plan.PostgresConfigurationParameters.Equal(state.PostgresConfigurationParameters) &&
+		!plan.PostgresConfigurationParameters.IsNull() && !plan.PostgresConfigurationParameters.IsUnknown() {
 		values := make(map[string]string)
-		diags.Append(model.PostgresConfigurationParameters.ElementsAs(ctx, &values, false)...)
+		diags.Append(plan.PostgresConfigurationParameters.ElementsAs(ctx, &values, false)...)
 		input.PostgresConfigurationParameters = &values
 	}
-	if !model.PreloadLibraries.IsNull() && !model.PreloadLibraries.IsUnknown() {
+	if !plan.PreloadLibraries.Equal(state.PreloadLibraries) &&
+		!plan.PreloadLibraries.IsNull() && !plan.PreloadLibraries.IsUnknown() {
 		values := make([]string, 0)
-		diags.Append(model.PreloadLibraries.ElementsAs(ctx, &values, false)...)
+		diags.Append(plan.PreloadLibraries.ElementsAs(ctx, &values, false)...)
 		input.PreloadLibraries = &values
 	}
 	return input, diags

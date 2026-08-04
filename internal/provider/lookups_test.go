@@ -84,3 +84,40 @@ func TestBranchMatchesPlanIgnoresSetOrder(t *testing.T) {
 		t.Fatal("expected branch to match plan")
 	}
 }
+
+func TestBranchUpdateOnlyIncludesChangedFields(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	parameters, diags := types.MapValueFrom(ctx, types.StringType, map[string]string{"work_mem": "16MB"})
+	if diags.HasError() {
+		t.Fatal(diags)
+	}
+	libraries, diags := types.SetValueFrom(ctx, types.StringType, []string{"pg_stat_statements"})
+	if diags.HasError() {
+		t.Fatal(diags)
+	}
+	state := branchResourceModel{
+		Name: types.StringValue("main"), Description: types.StringValue("Before"),
+		InstanceType: types.StringValue("xata.small"), Replicas: types.Int64Value(0), Storage: types.Int64Value(20),
+		ScaleToZeroEnabled: types.BoolValue(true), ScaleToZeroInactivityMinutes: types.Int64Value(15),
+		PostgresConfigurationParameters: parameters, PreloadLibraries: libraries,
+	}
+	plan := state
+	plan.Description = types.StringValue("After")
+	plan.ScaleToZeroInactivityMinutes = types.Int64Value(20)
+
+	input, diagnostics := branchUpdateFromModels(ctx, plan, state)
+	if diagnostics.HasError() {
+		t.Fatal(diagnostics)
+	}
+	if input.Description == nil || *input.Description != "After" {
+		t.Fatalf("description update = %#v", input.Description)
+	}
+	if input.ScaleToZero == nil || input.ScaleToZero.InactivityPeriodMinutes != 20 {
+		t.Fatalf("scale-to-zero update = %#v", input.ScaleToZero)
+	}
+	if input.Name != nil || input.Replicas != nil || input.Storage != nil || input.InstanceType != nil ||
+		input.PostgresConfigurationParameters != nil || input.PreloadLibraries != nil || input.Image != nil {
+		t.Fatalf("unchanged fields leaked into update payload: %#v", input)
+	}
+}

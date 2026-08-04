@@ -17,6 +17,21 @@ const DefaultBaseURL = "https://api.xata.tech"
 
 var ErrNotFound = errors.New("xata resource not found")
 
+type NotFoundError struct {
+	Message string
+}
+
+func (e *NotFoundError) Error() string {
+	if e.Message == "" {
+		return ErrNotFound.Error()
+	}
+	return fmt.Sprintf("%s: %s", ErrNotFound, e.Message)
+}
+
+func (e *NotFoundError) Unwrap() error {
+	return ErrNotFound
+}
+
 type APIError struct {
 	StatusCode int
 	Message    string
@@ -103,10 +118,6 @@ func (c *Client) do(ctx context.Context, method, path string, body, result any) 
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == http.StatusNotFound {
-		io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-		return ErrNotFound
-	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		payload, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		if readErr != nil {
@@ -127,6 +138,9 @@ func (c *Client) do(ctx context.Context, method, path string, body, result any) 
 		}
 		if message == "" {
 			message = http.StatusText(resp.StatusCode)
+		}
+		if resp.StatusCode == http.StatusNotFound {
+			return &NotFoundError{Message: message}
 		}
 		return &APIError{StatusCode: resp.StatusCode, Message: message}
 	}

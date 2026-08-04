@@ -127,6 +127,8 @@ func TestAPIErrorAndNotFound(t *testing.T) {
 	}
 	if err := apiClient.do(context.Background(), http.MethodGet, "/failure?not_found=true", nil, nil); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
+	} else if err.Error() == ErrNotFound.Error() {
+		t.Fatalf("not-found error did not preserve API response detail: %v", err)
 	}
 }
 
