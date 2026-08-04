@@ -296,23 +296,29 @@ func (r *branchResource) ImportState(ctx context.Context, req resource.ImportSta
 }
 
 func (r *branchResource) readAfterCreate(ctx context.Context, organizationID, projectID, branchID string) (*client.Branch, error) {
-	deadline := time.NewTimer(2 * time.Minute)
+	deadline := time.NewTimer(20 * time.Minute)
 	defer deadline.Stop()
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	for {
 		branch, err := r.client.GetBranch(ctx, organizationID, projectID, branchID)
 		if err == nil {
-			return branch, nil
+			if branch.Status.StatusType == "STATUS_TYPE_HEALTHY" ||
+				(branch.Status.InstanceCount > 0 && branch.Status.InstanceReadyCount == branch.Status.InstanceCount) {
+				return branch, nil
+			}
+			if branch.Status.StatusType == "STATUS_TYPE_FAULT" {
+				return nil, fmt.Errorf("branch %s entered a fault state: %s", branchID, branch.Status.Status)
+			}
 		}
-		if !errors.Is(err, client.ErrNotFound) {
+		if err != nil && !errors.Is(err, client.ErrNotFound) {
 			return nil, err
 		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-deadline.C:
-			return nil, fmt.Errorf("timed out waiting for branch %s to become readable", branchID)
+			return nil, fmt.Errorf("timed out waiting for branch %s to become healthy", branchID)
 		case <-ticker.C:
 		}
 	}

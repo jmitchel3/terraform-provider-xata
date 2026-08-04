@@ -1,0 +1,32 @@
+name: acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xata-acceptance
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    environment: xata-acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TF_ACC: "1"
+      XATA_API_KEY: ${{ secrets.XATA_API_KEY }}
+      XATA_ORG_ID: ${{ secrets.XATA_ORG_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.15.8
+          terraform_wrapper: false
+      - run: go test -v -timeout 40m ./internal/provider -run '^TestAcc'

@@ -76,6 +76,16 @@ make test
 make build
 ```
 
+Live acceptance tests create and destroy a project with base and child branches. Run them only against a disposable Xata organization:
+
+```shell
+export XATA_API_KEY="your-xata-api-key"
+export XATA_ORG_ID="your-organization-id"
+make test-acceptance
+```
+
+The GitHub `acceptance` workflow is manually dispatched and reads these values from the protected `xata-acceptance` environment.
+
 To use a local build, add a Terraform CLI development override:
 
 ```hcl
