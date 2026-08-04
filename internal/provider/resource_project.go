@@ -9,6 +9,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -49,7 +51,10 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a Xata project, the container for PostgreSQL branches.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{Computed: true, MarkdownDescription: "Project ID."},
+			"id": schema.StringAttribute{
+				Computed: true, MarkdownDescription: "Project ID.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
 			"organization_id": schema.StringAttribute{
 				Required:            true,
 				MarkdownDescription: "ID of the organization that owns the project.",
@@ -59,18 +64,22 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"base_branch_scale_to_zero_enabled": schema.BoolAttribute{
 				Optional: true, Computed: true,
 				MarkdownDescription: "Whether base branches hibernate after inactivity.",
+				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"base_branch_inactivity_period_minutes": schema.Int64Attribute{
 				Optional: true, Computed: true,
 				MarkdownDescription: "Minutes of inactivity before a base branch hibernates.",
+				PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 			},
 			"child_branch_scale_to_zero_enabled": schema.BoolAttribute{
 				Optional: true, Computed: true,
 				MarkdownDescription: "Whether child branches hibernate after inactivity.",
+				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"child_branch_inactivity_period_minutes": schema.Int64Attribute{
 				Optional: true, Computed: true,
 				MarkdownDescription: "Minutes of inactivity before a child branch hibernates.",
+				PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 			},
 			"created_at": schema.StringAttribute{Computed: true, MarkdownDescription: "Creation timestamp."},
 			"updated_at": schema.StringAttribute{Computed: true, MarkdownDescription: "Last update timestamp."},
@@ -140,11 +149,13 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 }
 
 func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan projectResourceModel
+	var plan, state projectResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	plan.ID = state.ID
 
 	name := plan.Name.ValueString()
 	config := projectConfigurationFromModel(plan)

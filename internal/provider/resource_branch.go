@@ -11,7 +11,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/jmitchel3/terraform-provider-xata/internal/client"
@@ -65,7 +69,10 @@ func (r *branchResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a Xata PostgreSQL branch. A branch can be created from a custom configuration or inherit a parent branch through copy-on-write.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{Computed: true, MarkdownDescription: "Branch ID."},
+			"id": schema.StringAttribute{
+				Computed: true, MarkdownDescription: "Branch ID.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
 			"organization_id": schema.StringAttribute{
 				Required: true, MarkdownDescription: "ID of the organization that owns the project.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
@@ -74,33 +81,52 @@ func (r *branchResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 				Required: true, MarkdownDescription: "ID of the project that contains the branch.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
-			"name":        schema.StringAttribute{Required: true, MarkdownDescription: "Branch name."},
-			"description": schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Branch description (up to 50 characters)."},
+			"name": schema.StringAttribute{Required: true, MarkdownDescription: "Branch name."},
+			"description": schema.StringAttribute{
+				Optional: true, Computed: true, MarkdownDescription: "Branch description (up to 50 characters).",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
 			"parent_id": schema.StringAttribute{
 				Optional: true, MarkdownDescription: "Parent branch ID. When set, Xata creates a copy-on-write child branch and inherits its initial configuration.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"region": schema.StringAttribute{
 				Optional: true, Computed: true, MarkdownDescription: "Deployment region. Required when `parent_id` is not set.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()},
 			},
-			"image":         schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "PostgreSQL image, for example `postgres:17.7`. Required when `parent_id` is not set."},
-			"instance_type": schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Xata instance type. Required when `parent_id` is not set."},
-			"replicas":      schema.Int64Attribute{Optional: true, Computed: true, MarkdownDescription: "Number of read replicas, from 0 through 4."},
-			"storage":       schema.Int64Attribute{Optional: true, Computed: true, MarkdownDescription: "Storage limit in GiB. Xata only permits increases."},
+			"image": schema.StringAttribute{
+				Optional: true, Computed: true, MarkdownDescription: "PostgreSQL image, for example `postgres:17.7`. Required when `parent_id` is not set.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"instance_type": schema.StringAttribute{
+				Optional: true, Computed: true, MarkdownDescription: "Xata instance type. Required when `parent_id` is not set.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"replicas": schema.Int64Attribute{
+				Optional: true, Computed: true, MarkdownDescription: "Number of read replicas, from 0 through 4.",
+				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			},
+			"storage": schema.Int64Attribute{
+				Optional: true, Computed: true, MarkdownDescription: "Storage limit in GiB. Xata only permits increases.",
+				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			},
 			"scale_to_zero_enabled": schema.BoolAttribute{
 				Optional: true, Computed: true, MarkdownDescription: "Whether the branch hibernates after inactivity.",
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"scale_to_zero_inactivity_minutes": schema.Int64Attribute{
 				Optional: true, Computed: true, MarkdownDescription: "Minutes of inactivity before hibernation.",
+				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 			},
 			"postgres_configuration_parameters": schema.MapAttribute{
 				Optional: true, Computed: true, ElementType: types.StringType,
 				MarkdownDescription: "PostgreSQL configuration parameters to apply to the cluster.",
+				PlanModifiers:       []planmodifier.Map{mapplanmodifier.UseStateForUnknown()},
 			},
 			"preload_libraries": schema.SetAttribute{
 				Optional: true, Computed: true, ElementType: types.StringType,
 				MarkdownDescription: "PostgreSQL extensions and libraries to preload.",
+				PlanModifiers:       []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
 			},
 			"public_access":        schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the region exposes public data-plane access."},
 			"backups_enabled":      schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether backups are available in the branch region."},
@@ -211,6 +237,9 @@ func (r *branchResource) Update(ctx context.Context, req resource.UpdateRequest,
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	// Computed identifiers can be unknown in an update plan. Always address the
+	// existing API object with its ID from state.
+	plan.ID = state.ID
 
 	imageChanged := !plan.Image.Equal(state.Image)
 	nonImageChanged := branchNonImageChanged(plan, state)
